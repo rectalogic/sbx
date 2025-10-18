@@ -1,11 +1,7 @@
 [package]
-name = "sandbox"
+name = "sb"
 version = "0.1.0"
 edition = "2024"
-
-[[bin]]
-name = "sb"
-path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0.100"

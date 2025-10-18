@@ -10,21 +10,16 @@ use anyhow::{Context, anyhow};
 use crate::profile::Profile;
 
 pub struct Sandbox {
-    profile: Option<Profile>,
+    profile: Profile,
 }
 
 impl Sandbox {
     pub fn new(profile: Profile) -> Self {
-        Self {
-            profile: Some(profile),
-        }
+        Self { profile }
     }
 
-    pub fn exec(&mut self, mut command: Command) -> anyhow::Result<()> {
-        let Some(profile) = self.profile.take() else {
-            return Err(anyhow!("no profile"));
-        };
-        let profile: CString = profile.try_into()?;
+    pub fn exec(self, mut command: Command) -> anyhow::Result<()> {
+        let profile: CString = self.profile.try_into()?;
         let mut error = ptr::null_mut();
         let result = unsafe { sandbox_init(profile.as_ptr(), 0, &mut error) };
         if result == 0 {

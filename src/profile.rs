@@ -16,7 +16,8 @@ static PROFILE_TEMPLATE: &str = r#"
     (subpath "/bin")
     (subpath "/sbin")
     (subpath "/usr/bin")
-    (subpath "/usr/sbin"))
+    (subpath "/usr/sbin")
+    (literal "{HOME}/.CFUserTextEncoding"))
 (allow process-exec)
 "#;
 
@@ -28,16 +29,16 @@ enum PathSpec {
 }
 
 impl PathSpec {
-    fn literal(path: impl Into<PathBuf>) -> anyhow::Result<Self> {
-        let path = path.into().canonicalize()?;
-        Ok(Self::Literal(path))
+    fn literal(path: impl Into<PathBuf>) -> Self {
+        let path = path.into();
+        Self::Literal(path.canonicalize().unwrap_or(path))
     }
-    fn prefix(path: impl Into<PathBuf>) -> anyhow::Result<Self> {
-        let path = path.into().canonicalize()?;
-        Ok(Self::Prefix(path))
+    fn prefix(path: impl Into<PathBuf>) -> Self {
+        let path = path.into();
+        Self::Prefix(path.canonicalize().unwrap_or(path))
     }
-    fn regex(path: impl Into<String>) -> anyhow::Result<Self> {
-        Ok(Self::Regex(path.into()))
+    fn regex(path: impl Into<String>) -> Self {
+        Self::Regex(path.into())
     }
 }
 
@@ -67,7 +68,13 @@ impl Profile {
     pub fn new(args: &Args) -> anyhow::Result<Self> {
         //XXX remove debug if not logging
 
-        let mut profile = PROFILE_TEMPLATE.to_string();
+        let mut profile = if let Some(home) = std::env::home_dir()
+            && let Some(home) = home.to_str()
+        {
+            PROFILE_TEMPLATE.replace("{HOME}", home)
+        } else {
+            PROFILE_TEMPLATE.to_string()
+        };
 
         let read_pathspecs = args
             .read_path
@@ -75,7 +82,7 @@ impl Profile {
             .map(PathSpec::literal)
             .chain(args.read_prefix.iter().map(PathSpec::prefix))
             .chain(args.read_regex.iter().map(PathSpec::regex))
-            .collect::<Result<HashSet<_>, _>>()?;
+            .collect::<HashSet<_>>();
 
         if !read_pathspecs.is_empty() {
             profile.push_str("(allow file-read*\n");
@@ -92,7 +99,7 @@ impl Profile {
             .map(PathSpec::literal)
             .chain(args.write_prefix.iter().map(PathSpec::prefix))
             .chain(args.write_regex.iter().map(PathSpec::regex))
-            .collect::<Result<HashSet<_>, _>>()?;
+            .collect::<HashSet<_>>();
 
         if !write_pathspecs.is_empty() {
             profile.push_str("(allow file-write*\n");
