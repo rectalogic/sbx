@@ -2,25 +2,6 @@ use crate::args::Args;
 use anyhow::{Context, anyhow};
 use std::{collections::HashSet, ffi::CString, path::PathBuf};
 
-static PROFILE_TEMPLATE: &str = r#"
-(version 1)
-;; logging
-(debug deny)
-(deny default)
-;; allow reading system libraries and frameworks
-;; /System/Library/Sandbox/Profiles/system.sb
-(import "system.sb")
-(allow file-read*
-    (subpath "/opt/homebrew")
-    (subpath "/usr/local")
-    (subpath "/bin")
-    (subpath "/sbin")
-    (subpath "/usr/bin")
-    (subpath "/usr/sbin")
-    (literal "{HOME}/.CFUserTextEncoding"))
-(allow process-exec)
-"#;
-
 #[derive(Eq, PartialEq, Hash)]
 enum PathSpec {
     Literal(PathBuf),
@@ -48,14 +29,14 @@ impl TryFrom<PathSpec> for String {
     fn try_from(path: PathSpec) -> anyhow::Result<Self> {
         match path {
             PathSpec::Literal(path) => Ok(format!(
-                "(literal \"{}\")\n",
+                "    (literal \"{}\")\n",
                 path.to_str().ok_or(anyhow!("invalid path"))?
             )),
             PathSpec::Prefix(path) => Ok(format!(
-                "(subpath \"{}\")\n",
+                "    (subpath \"{}\")\n",
                 path.to_str().ok_or(anyhow!("invalid path"))?
             )),
-            PathSpec::Regex(path) => Ok(format!("(regex #\"{path}\")\n")),
+            PathSpec::Regex(path) => Ok(format!("    (regex #\"{path}\")\n")),
         }
     }
 }
@@ -66,15 +47,9 @@ pub struct Profile {
 
 impl Profile {
     pub fn new(args: &Args) -> anyhow::Result<Self> {
-        //XXX remove debug if not logging
-
-        let mut profile = if let Some(home) = std::env::home_dir()
-            && let Some(home) = home.to_str()
-        {
-            PROFILE_TEMPLATE.replace("{HOME}", home)
-        } else {
-            PROFILE_TEMPLATE.to_string()
-        };
+        let home_path = std::env::home_dir().unwrap_or_default();
+        let home = home_path.to_str().unwrap_or("");
+        let mut profile = format!(include_str!("profile.sb"), home = home);
 
         let read_pathspecs = args
             .read_path
@@ -110,6 +85,9 @@ impl Profile {
             profile.push_str(")\n");
         }
 
+        if args.dump_profile {
+            eprintln!("{}", profile);
+        }
         Ok(Self { profile })
     }
 }

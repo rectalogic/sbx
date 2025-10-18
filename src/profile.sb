@@ -1,0 +1,19 @@
+(version 1)
+;; logging
+(debug deny)
+(deny default)
+;; allow reading system libraries and frameworks
+;; /System/Library/Sandbox/Profiles/system.sb
+(import "system.sb")
+(define home-path "{home}")
+(define (home-relative-path path)
+    (string-append home-path path))
+(allow file-read*
+    (subpath "/opt/homebrew")
+    (subpath "/usr/local")
+    (subpath "/bin")
+    (subpath "/sbin")
+    (subpath "/usr/bin")
+    (subpath "/usr/sbin")
+    (literal (home-relative-path "/.CFUserTextEncoding")))
+(allow process-exec)

@@ -5,6 +5,8 @@ use clap::{ArgAction, Parser, ValueHint};
 #[derive(Parser, Debug)]
 #[command(version, about="Run command in a sandbox", long_about = None)]
 pub struct Args {
+    #[arg(short, long, help = "Dump sandbox profile")]
+    pub dump_profile: bool,
     #[arg(
         short = 'r',
         long,
