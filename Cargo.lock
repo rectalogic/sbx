@@ -141,7 +141,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "sb"
+name = "sbx"
 version = "0.1.0"
 dependencies = [
  "anyhow",

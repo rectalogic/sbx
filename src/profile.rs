@@ -6,7 +6,6 @@ use std::{collections::HashSet, ffi::CString, path::PathBuf};
 enum PathSpec {
     Literal(PathBuf),
     Prefix(PathBuf),
-    Regex(String),
 }
 
 impl PathSpec {
@@ -17,9 +16,6 @@ impl PathSpec {
     fn prefix(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
         Self::Prefix(path.canonicalize().unwrap_or(path))
-    }
-    fn regex(path: impl Into<String>) -> Self {
-        Self::Regex(path.into())
     }
 }
 
@@ -36,7 +32,6 @@ impl TryFrom<PathSpec> for String {
                 "    (subpath \"{}\")\n",
                 path.to_str().ok_or(anyhow!("invalid path"))?
             )),
-            PathSpec::Regex(path) => Ok(format!("    (regex #\"{path}\")\n")),
         }
     }
 }
@@ -52,11 +47,15 @@ impl Profile {
         let mut profile = format!(include_str!("profile.sb"), home = home);
 
         let read_pathspecs = args
-            .read_path
+            .read
             .iter()
-            .map(PathSpec::literal)
-            .chain(args.read_prefix.iter().map(PathSpec::prefix))
-            .chain(args.read_regex.iter().map(PathSpec::regex))
+            .map(|p| {
+                if p.ends_with(std::path::MAIN_SEPARATOR) {
+                    PathSpec::prefix(p)
+                } else {
+                    PathSpec::literal(p)
+                }
+            })
             .collect::<HashSet<_>>();
 
         if !read_pathspecs.is_empty() {
@@ -69,15 +68,19 @@ impl Profile {
         }
 
         let write_pathspecs = args
-            .write_path
+            .write
             .iter()
-            .map(PathSpec::literal)
-            .chain(args.write_prefix.iter().map(PathSpec::prefix))
-            .chain(args.write_regex.iter().map(PathSpec::regex))
+            .map(|p| {
+                if p.ends_with(std::path::MAIN_SEPARATOR) {
+                    PathSpec::prefix(p)
+                } else {
+                    PathSpec::literal(p)
+                }
+            })
             .collect::<HashSet<_>>();
 
         if !write_pathspecs.is_empty() {
-            profile.push_str("(allow file-write*\n");
+            profile.push_str("(allow file-write* file-read*\n");
             for pathspec in write_pathspecs {
                 let s: String = pathspec.try_into()?;
                 profile.push_str(&s);

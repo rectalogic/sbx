@@ -1,7 +1,7 @@
 use clap::Parser;
 use std::process::Command;
 
-use sb::{args::Args, profile::Profile, sandbox::Sandbox};
+use sbx::{args::Args, profile::Profile, sandbox::Sandbox};
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();

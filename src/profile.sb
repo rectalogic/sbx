@@ -8,6 +8,8 @@
 (define home-path "{home}")
 (define (home-relative-path path)
     (string-append home-path path))
+;; So processes can canonicalize paths
+(allow file-read-metadata)
 (allow file-read*
     (subpath "/opt/homebrew")
     (subpath "/usr/local")
@@ -16,4 +18,4 @@
     (subpath "/usr/bin")
     (subpath "/usr/sbin")
     (literal (home-relative-path "/.CFUserTextEncoding")))
-(allow process-exec)
+(allow process-fork process-exec)
