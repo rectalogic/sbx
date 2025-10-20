@@ -1,6 +1,9 @@
 use std::{
     ffi::{CStr, CString},
-    os::unix::process::CommandExt,
+    os::{
+        raw,
+        unix::{ffi::OsStrExt, process::CommandExt},
+    },
     process::Command,
     ptr,
 };
@@ -20,8 +23,22 @@ impl Sandbox {
 
     pub fn exec(self, mut command: Command) -> anyhow::Result<()> {
         let profile: CString = self.profile.try_into()?;
-        let mut error = ptr::null_mut();
-        let result = unsafe { sandbox_init(profile.as_ptr(), 0, &mut error) };
+        let mut error = ptr::null_mut::<raw::c_char>();
+        let home_path = CString::new(
+            std::env::home_dir()
+                .unwrap_or_default()
+                .as_os_str()
+                .as_bytes(),
+        )
+        .unwrap_or(c"".into());
+        let parameters = [
+            c"HOME".as_ptr(),
+            home_path.as_ptr(),
+            ptr::null_mut::<raw::c_char>(),
+        ];
+        let result = unsafe {
+            sandbox_init_with_parameters(profile.as_ptr(), 0, parameters.as_ptr(), &mut error)
+        };
         if result == 0 {
             Err(command.exec().into())
         } else {
@@ -38,6 +55,16 @@ impl Sandbox {
 }
 
 unsafe extern "C" {
-    fn sandbox_init(profile: *const i8, flags: u64, errorbuf: *mut *mut i8) -> i32;
-    fn sandbox_free_error(errorbuf: *mut i8);
+    // fn sandbox_init(
+    //     profile: *const raw::c_char,
+    //     flags: u64,
+    //     errorbuf: *mut *mut raw::c_char,
+    // ) -> raw::c_int;
+    fn sandbox_init_with_parameters(
+        profile: *const raw::c_char,
+        flags: u64,
+        parameters: *const *const raw::c_char,
+        errorbuf: *mut *mut raw::c_char,
+    ) -> raw::c_int;
+    fn sandbox_free_error(errorbuf: *mut raw::c_char);
 }

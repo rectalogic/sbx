@@ -1,16 +1,21 @@
 (version 1)
+(define home-path (param "HOME"))
 ;; logging
 (debug deny)
 (deny default)
 ;; allow reading system libraries and frameworks
 ;; /System/Library/Sandbox/Profiles/system.sb
 (import "system.sb")
-(define home-path "{home}")
 (define (home-relative-path path)
     (string-append home-path path))
+(allow process-fork process-exec)
 ;; So processes can canonicalize paths
 (allow file-read-metadata)
 (allow file-read*
+    (subpath "/Library/Developer/CommandLineTools/usr/bin")
+    (subpath "/Library/Developer/CommandLineTools/usr/lib")
+    (subpath "/Applications/Xcode.app/Contents/Developer/usr/bin")
+    (subpath "/Applications/Xcode.app/Contents/Developer/usr/lib")
     (subpath "/opt/homebrew")
     (subpath "/usr/local")
     (subpath "/bin")
@@ -18,4 +23,3 @@
     (subpath "/usr/bin")
     (subpath "/usr/sbin")
     (literal (home-relative-path "/.CFUserTextEncoding")))
-(allow process-fork process-exec)

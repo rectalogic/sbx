@@ -42,9 +42,7 @@ pub struct Profile {
 
 impl Profile {
     pub fn new(args: &Args) -> anyhow::Result<Self> {
-        let home_path = std::env::home_dir().unwrap_or_default();
-        let home = home_path.to_str().unwrap_or("");
-        let mut profile = format!(include_str!("profile.sb"), home = home);
+        let mut profile = include_str!("profile.sb").to_owned();
 
         let read_pathspecs = args
             .read
