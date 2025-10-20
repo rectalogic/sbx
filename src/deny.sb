@@ -1,11 +1,9 @@
 (version 1)
 (define home-path (param "HOME"))
-;; logging
-(debug deny)
 (deny default)
 ;; allow reading system libraries and frameworks
-;; /System/Library/Sandbox/Profiles/system.sb
-(import "system.sb")
+;; /System/Library/Sandbox/Profiles/bsd.sb
+(import "bsd.sb")
 (define (home-relative-path path)
     (string-append home-path path))
 (allow process-fork process-exec)

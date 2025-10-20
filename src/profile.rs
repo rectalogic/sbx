@@ -1,37 +1,33 @@
-use crate::args::Args;
-use anyhow::{Context, anyhow};
-use std::{collections::HashSet, ffi::CString, path::PathBuf};
+use crate::cli::{Action, Cli};
+use anyhow::Context;
+use std::{
+    ffi::CString,
+    fmt::{Display, Write},
+    path::PathBuf,
+};
 
-#[derive(Eq, PartialEq, Hash)]
-enum PathSpec {
+#[derive(Eq, PartialEq, Hash, Clone, Debug)]
+pub enum PathSpec {
     Literal(PathBuf),
     Prefix(PathBuf),
 }
 
 impl PathSpec {
-    fn literal(path: impl Into<PathBuf>) -> Self {
+    pub fn literal(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
         Self::Literal(path.canonicalize().unwrap_or(path))
     }
-    fn prefix(path: impl Into<PathBuf>) -> Self {
+    pub fn prefix(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
         Self::Prefix(path.canonicalize().unwrap_or(path))
     }
 }
 
-impl TryFrom<PathSpec> for String {
-    type Error = anyhow::Error;
-
-    fn try_from(path: PathSpec) -> anyhow::Result<Self> {
-        match path {
-            PathSpec::Literal(path) => Ok(format!(
-                "    (literal \"{}\")\n",
-                path.to_str().ok_or(anyhow!("invalid path"))?
-            )),
-            PathSpec::Prefix(path) => Ok(format!(
-                "    (subpath \"{}\")\n",
-                path.to_str().ok_or(anyhow!("invalid path"))?
-            )),
+impl Display for PathSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PathSpec::Literal(path) => write!(f, "(literal \"{}\")", path.to_string_lossy()),
+            PathSpec::Prefix(path) => write!(f, "(subpath \"{}\")", path.to_string_lossy()),
         }
     }
 }
@@ -41,56 +37,50 @@ pub struct Profile {
 }
 
 impl Profile {
-    pub fn new(args: &Args) -> anyhow::Result<Self> {
-        let mut profile = include_str!("profile.sb").to_owned();
-
-        let read_pathspecs = args
-            .read
-            .iter()
-            .map(|p| {
-                if p.ends_with(std::path::MAIN_SEPARATOR) {
-                    PathSpec::prefix(p)
-                } else {
-                    PathSpec::literal(p)
-                }
-            })
-            .collect::<HashSet<_>>();
-
-        if !read_pathspecs.is_empty() {
-            profile.push_str("(allow file-read*\n");
-            for pathspec in read_pathspecs {
-                let s: String = pathspec.try_into()?;
-                profile.push_str(&s);
+    pub fn new(cli: &Cli) -> anyhow::Result<Self> {
+        let profile = match &cli.action {
+            Action::Allow(args) => {
+                let mut profile = include_str!("allow.sb").to_owned();
+                write_section(&mut profile, "deny file-read*", &args.deny_read)?;
+                write_section(&mut profile, "deny file-write*", &args.deny_write)?;
+                write_section(&mut profile, "allow file-read*", &args.allow_read)?;
+                write_section(
+                    &mut profile,
+                    "allow file-read* file-write*",
+                    &args.allow_write,
+                )?;
+                profile
             }
-            profile.push_str(")\n");
-        }
-
-        let write_pathspecs = args
-            .write
-            .iter()
-            .map(|p| {
-                if p.ends_with(std::path::MAIN_SEPARATOR) {
-                    PathSpec::prefix(p)
-                } else {
-                    PathSpec::literal(p)
-                }
-            })
-            .collect::<HashSet<_>>();
-
-        if !write_pathspecs.is_empty() {
-            profile.push_str("(allow file-write* file-read*\n");
-            for pathspec in write_pathspecs {
-                let s: String = pathspec.try_into()?;
-                profile.push_str(&s);
+            Action::Deny(args) => {
+                let mut profile = include_str!("deny.sb").to_owned();
+                write_section(&mut profile, "allow file-read*", &args.allow_read)?;
+                write_section(
+                    &mut profile,
+                    "allow file-read* file-write*",
+                    &args.allow_write,
+                )?;
+                write_section(&mut profile, "deny file-read*", &args.deny_read)?;
+                write_section(&mut profile, "deny file-write*", &args.deny_write)?;
+                profile
             }
-            profile.push_str(")\n");
-        }
+        };
 
-        if args.dump_profile {
+        if cli.dump_profile {
             eprintln!("{}", profile);
         }
         Ok(Self { profile })
     }
+}
+
+fn write_section(profile: &mut String, action: &str, paths: &[PathSpec]) -> anyhow::Result<()> {
+    if !paths.is_empty() {
+        writeln!(profile, "({action}")?;
+        for pathspec in paths {
+            writeln!(profile, "    {pathspec}")?;
+        }
+        writeln!(profile, ")")?;
+    }
+    Ok(())
 }
 
 impl TryFrom<Profile> for CString {
