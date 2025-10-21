@@ -1,12 +1,17 @@
 (version 1)
 (define home-path (param "HOME"))
-(deny default)
+(define log-suffix (param "SBX_LOG_SUFFIX"))
+(debug deny)
+(deny default (with message log-suffix))
 ;; allow reading system libraries and frameworks
 ;; /System/Library/Sandbox/Profiles/bsd.sb
 (import "bsd.sb")
 (define (home-relative-path path)
     (string-append home-path path))
 (allow process-fork process-exec)
+(allow signal (target children))
+(allow signal (target same-sandbox))
+(allow file-ioctl (regex #"^/dev/tty.*"))
 ;; So processes can canonicalize paths
 (allow file-read-metadata)
 (allow file-read*

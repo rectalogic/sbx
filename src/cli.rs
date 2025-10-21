@@ -17,9 +17,21 @@ pub struct Cli {
 #[derive(Subcommand, Debug)]
 pub enum Action {
     /// Allow by default.
-    Allow(ActionArgs),
+    Allow {
+        #[arg(short = 'n', long, alias = "dn", help = "Deny network access.")]
+        deny_network: bool,
+
+        #[command(flatten)]
+        args: ActionArgs,
+    },
     /// Deny by default.
-    Deny(ActionArgs),
+    Deny {
+        #[arg(short = 'n', long, alias = "an", help = "Allow network access.")]
+        allow_network: bool,
+
+        #[command(flatten)]
+        args: ActionArgs,
+    },
 }
 
 #[derive(Args, Debug)]
@@ -86,8 +98,8 @@ fn path_spec(p: &str) -> anyhow::Result<PathSpec> {
 impl Cli {
     pub fn command(&self) -> Command {
         let args = match &self.action {
-            Action::Allow(args) => args,
-            Action::Deny(args) => args,
+            Action::Allow { args, .. } => args,
+            Action::Deny { args, .. } => args,
         };
         let mut command = Command::new(&args.command[0]);
         command.args(&args.command[1..]);

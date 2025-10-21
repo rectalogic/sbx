@@ -1,0 +1,7 @@
+(version 1)
+(define home-path (param "HOME"))
+(define log-suffix (param "SBX_LOG_SUFFIX"))
+(define (log-allow)
+  (if (equal? (param "SBX_LOG_ALLOW") "TRUE")
+    (with report)
+    (with no-report)))

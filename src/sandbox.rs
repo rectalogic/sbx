@@ -34,6 +34,10 @@ impl Sandbox {
         let parameters = [
             c"HOME".as_ptr(),
             home_path.as_ptr(),
+            c"SBX_LOG_SUFFIX".as_ptr(),
+            c"SBX".as_ptr(),
+            c"SBX_LOG_ALLOW".as_ptr(),
+            c"TRUE".as_ptr(), //XXX make configurable
             ptr::null_mut::<raw::c_char>(),
         ];
         let result = unsafe {

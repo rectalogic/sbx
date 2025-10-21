@@ -1,3 +1,2 @@
-(version 1)
-(define home-path (param "HOME"))
-(allow default)
+(debug deny)
+(allow default (log-allow) (with message log-suffix))
