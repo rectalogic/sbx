@@ -1,6 +1,6 @@
-use sbx::proxy::start_http_proxy;
+use sbx::proxy::HttpProxy;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    start_http_proxy(8000).await
+    HttpProxy::new(8000).serve().await
 }
