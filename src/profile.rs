@@ -38,10 +38,10 @@ pub struct Profile {
 
 impl Profile {
     pub fn new(cli: &Cli) -> anyhow::Result<Self> {
-        let mut profile = include_str!("preamble.sb").to_owned();
+        let mut profile = include_str!("sb/preamble.sb").to_owned();
         match &cli.action {
             Action::Allow { args, deny_network } => {
-                profile.push_str(include_str!("allow.sb"));
+                profile.push_str(include_str!("sb/allow.sb"));
                 write_section(
                     &mut profile,
                     "deny file-read-data (with message log-suffix)",
@@ -81,7 +81,7 @@ impl Profile {
                 args,
                 allow_network,
             } => {
-                profile.push_str(include_str!("deny.sb"));
+                profile.push_str(include_str!("sb/deny.sb"));
                 write_section(
                     &mut profile,
                     "allow file-read* (log-allow) (with message log-suffix)",
