@@ -37,7 +37,7 @@ impl Display for PathSpec {
 
 pub struct Profile {
     profile: String,
-    proxy: Option<HttpProxy>,
+    pub proxy: Option<HttpProxy>,
 }
 
 impl Profile {

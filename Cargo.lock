@@ -129,6 +129,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
+name = "fork"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "23160f7290eca8e33815b13c74dac808ee2518fb99422718bcceec5755a05356"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "futures-channel"
 version = "0.3.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -358,6 +367,7 @@ dependencies = [
  "anyhow",
  "bytes",
  "clap",
+ "fork",
  "glob",
  "http",
  "http-body-util",

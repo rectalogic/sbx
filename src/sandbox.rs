@@ -1,3 +1,5 @@
+use anyhow::{Context, anyhow};
+use fork::{Fork, fork, waitpid};
 use std::{
     ffi::{CStr, CString},
     os::{
@@ -5,12 +7,10 @@ use std::{
         unix::{ffi::OsStrExt, process::CommandExt},
     },
     process::Command,
-    ptr,
+    ptr, thread,
 };
 
-use anyhow::{Context, anyhow};
-
-use crate::profile::Profile;
+use crate::{profile::Profile, proxy::HttpProxy};
 
 pub struct Sandbox {
     profile: Profile,
@@ -21,7 +21,30 @@ impl Sandbox {
         Self { profile }
     }
 
-    pub fn exec(self, mut command: Command) -> anyhow::Result<()> {
+    pub fn spawn(mut self, mut command: Command) -> anyhow::Result<()> {
+        if let Some(proxy) = self.profile.proxy.take() {
+            let proxy_url = format!("http://localhost:{}", proxy.port());
+            command
+                .env("HTTP_PROXY", &proxy_url)
+                .env("http_proxy", &proxy_url);
+            thread::Builder::new()
+                .name("proxy".to_string())
+                .spawn(move || {
+                    if let Err(err) = spawn_proxy(proxy) {
+                        eprintln!("Failed to start proxy: {err:?}");
+                    }
+                })?;
+        };
+        match fork() {
+            Ok(Fork::Parent(child)) => {
+                waitpid(child).map_err(|err| anyhow!("waitpid failed: {err}"))
+            }
+            Ok(Fork::Child) => self.exec(command),
+            Err(code) => Err(anyhow!("fork failed: {code}")),
+        }
+    }
+
+    fn exec(self, mut command: Command) -> anyhow::Result<()> {
         let profile: CString = self.profile.try_into()?;
         let mut error = ptr::null_mut::<raw::c_char>();
         let home_path = CString::new(
@@ -56,6 +79,11 @@ impl Sandbox {
             }
         }
     }
+}
+
+#[tokio::main]
+async fn spawn_proxy(proxy: HttpProxy) -> anyhow::Result<()> {
+    proxy.serve().await
 }
 
 unsafe extern "C" {

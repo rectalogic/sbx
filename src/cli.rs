@@ -7,10 +7,10 @@ use crate::profile::PathSpec;
 #[derive(Parser)]
 #[command(version, about="Run command in a sandbox", long_about = None)]
 pub struct Cli {
-    #[arg(short, long, help = "Dump sandbox profile")]
+    #[arg(long, alias = "dump", help = "Dump sandbox profile")]
     pub dump_profile: bool,
 
-    #[arg(short = 'd', long = "default", value_enum, default_value_t = DefaultAction::Deny, help = "Default action")]
+    #[arg(short = 'd', long, alias = "default", value_enum, default_value_t = DefaultAction::Deny, help = "Default action")]
     pub default_action: DefaultAction,
 
     #[arg(

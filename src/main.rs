@@ -7,6 +7,6 @@ fn main() -> anyhow::Result<()> {
     let command = cli.command();
     let profile = Profile::new(cli)?;
     let sandbox = Sandbox::new(profile);
-    sandbox.exec(command)?;
+    sandbox.spawn(command)?;
     Ok(())
 }
