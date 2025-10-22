@@ -1,4 +1,7 @@
-use crate::cli::{Action, Cli};
+use crate::{
+    cli::{Cli, DefaultAction},
+    proxy::HttpProxy,
+};
 use anyhow::Context;
 use std::{
     ffi::CString,
@@ -34,84 +37,91 @@ impl Display for PathSpec {
 
 pub struct Profile {
     profile: String,
+    proxy: Option<HttpProxy>,
 }
 
 impl Profile {
-    pub fn new(cli: &Cli) -> anyhow::Result<Self> {
+    pub fn new(cli: Cli) -> anyhow::Result<Self> {
+        let mut proxy = None;
         let mut profile = include_str!("sb/preamble.sb").to_owned();
-        match &cli.action {
-            Action::Allow { args, deny_network } => {
+        match &cli.default_action {
+            DefaultAction::Allow => {
                 profile.push_str(include_str!("sb/allow.sb"));
                 write_section(
                     &mut profile,
                     "deny file-read-data (with message log-suffix)",
-                    &args.deny_read,
+                    &cli.deny_read,
                 )?;
                 write_section(
                     &mut profile,
                     "deny file-write* (with message log-suffix)",
-                    &args.deny_write,
+                    &cli.deny_write,
                 )?;
                 write_section(
                     &mut profile,
                     "allow file-read* (log-allow) (with message log-suffix)",
-                    &args.allow_read,
+                    &cli.allow_read,
                 )?;
                 write_section(
                     &mut profile,
                     "allow file-read* file-write* (log-allow) (with message log-suffix)",
-                    &args.allow_write,
+                    &cli.allow_write,
                 )?;
-                if *deny_network {
+
+                if cli.deny_network.is_some() {
                     writeln!(
                         &mut profile,
-                        "(deny system-socket (with message log-suffix))"
+                        "(deny network-outbound (remote ip) (with message log-suffix))"
                     )?;
                     writeln!(
                         &mut profile,
-                        "(deny network-outbound (with message log-suffix))"
+                        r#"(allow network-outbound (remote ip "localhost:{port}") (with message log-suffix))"#,
+                        port = cli.proxy_port
                     )?;
-                    writeln!(
-                        &mut profile,
-                        "(deny network-inbound (with message log-suffix))"
-                    )?;
+                    proxy = Some(HttpProxy::new(
+                        cli.proxy_port,
+                        cli.default_action,
+                        cli.allow_network,
+                        cli.deny_network,
+                    ))
                 }
             }
-            Action::Deny {
-                args,
-                allow_network,
-            } => {
+            DefaultAction::Deny => {
                 profile.push_str(include_str!("sb/deny.sb"));
                 write_section(
                     &mut profile,
                     "allow file-read* (log-allow) (with message log-suffix)",
-                    &args.allow_read,
+                    &cli.allow_read,
                 )?;
                 write_section(
                     &mut profile,
                     "allow file-read* file-write* (log-allow) (with message log-suffix)",
-                    &args.allow_write,
+                    &cli.allow_write,
                 )?;
                 write_section(
                     &mut profile,
                     "deny file-read* (with message log-suffix)",
-                    &args.deny_read,
+                    &cli.deny_read,
                 )?;
                 write_section(
                     &mut profile,
                     "deny file-write* (with message log-suffix)",
-                    &args.deny_write,
+                    &cli.deny_write,
                 )?;
-                if *allow_network {
+
+                if cli.allow_network.is_some() {
                     writeln!(&mut profile, "(system-network)")?;
                     writeln!(
                         &mut profile,
-                        "(allow network-outbound (log-allow) (with message log-suffix))"
+                        r#"(allow network-outbound (remote ip "localhost:{port}") (log-allow) (with message log-suffix))"#,
+                        port = cli.proxy_port,
                     )?;
-                    writeln!(
-                        &mut profile,
-                        "(allow network-inbound (log-allow) (with message log-suffix))"
-                    )?;
+                    proxy = Some(HttpProxy::new(
+                        cli.proxy_port,
+                        cli.default_action,
+                        cli.allow_network,
+                        cli.deny_network,
+                    ))
                 }
             }
         };
@@ -119,7 +129,7 @@ impl Profile {
         if cli.dump_profile {
             eprintln!("{}", profile);
         }
-        Ok(Self { profile })
+        Ok(Self { profile, proxy })
     }
 }
 

@@ -13,18 +13,32 @@ use tokio::net::{TcpListener, TcpStream};
 
 use hyper_util::rt::tokio::TokioIo;
 
+use crate::cli::DefaultAction;
+
 type ClientBuilder = hyper::client::conn::http1::Builder;
 type ServerBuilder = hyper::server::conn::http1::Builder;
 
 #[derive(Clone)]
 pub struct HttpProxy {
     port: u16,
-    //XXX allow/deny glob lists
+    default_action: DefaultAction,
+    allow: Option<Vec<glob::Pattern>>,
+    deny: Option<Vec<glob::Pattern>>,
 }
 
 impl HttpProxy {
-    pub fn new(port: u16) -> Self {
-        Self { port }
+    pub fn new(
+        port: u16,
+        default_action: DefaultAction,
+        allow: Option<Vec<glob::Pattern>>,
+        deny: Option<Vec<glob::Pattern>>,
+    ) -> Self {
+        Self {
+            port,
+            default_action,
+            allow,
+            deny,
+        }
     }
 
     pub async fn serve(self) -> anyhow::Result<()> {
@@ -54,7 +68,43 @@ impl HttpProxy {
         &self,
         req: Request<hyper::body::Incoming>,
     ) -> Result<Response<BoxBody<Bytes, hyper::Error>>, hyper::Error> {
-        println!("req: {:?}", host_addr(req.uri()));
+        let Some(host) = req.uri().host() else {
+            eprintln!("uri has no host: {:?}", req.uri());
+            return Ok(error_response(
+                "uri has no host",
+                http::StatusCode::BAD_REQUEST,
+            ));
+        };
+
+        println!("req: {host}");
+
+        match self.default_action {
+            DefaultAction::Allow => {
+                if let Some(allow) = &self.allow
+                    && !allow.iter().any(|h| h.matches(host))
+                {
+                    eprintln!("deny: {host}"); //XXX oslog
+                    return Ok(error_response("access denied", http::StatusCode::FORBIDDEN));
+                } else if let Some(deny) = &self.deny
+                    && deny.iter().any(|h| h.matches(host))
+                {
+                    eprintln!("deny: {host}"); //XXX oslog
+                    return Ok(error_response("access denied", http::StatusCode::FORBIDDEN));
+                } else {
+                    eprintln!("allow: {host}"); //XXX oslog if log_allow
+                }
+            }
+            DefaultAction::Deny => {
+                if let Some(allow) = &self.allow
+                    && allow.iter().any(|h| h.matches(host))
+                {
+                    eprintln!("allow: {host}"); //XXX oslog if log_allow
+                } else {
+                    eprintln!("deny: {host}"); //XXX oslog
+                    return Ok(error_response("access denied", http::StatusCode::FORBIDDEN));
+                }
+            }
+        }
 
         if Method::CONNECT == req.method() {
             // Received an HTTP request like:
@@ -85,17 +135,12 @@ impl HttpProxy {
                 Ok(Response::new(empty()))
             } else {
                 eprintln!("CONNECT host is not socket addr: {:?}", req.uri());
-                let mut resp = Response::new(full("CONNECT must be to a socket address"));
-                *resp.status_mut() = http::StatusCode::BAD_REQUEST;
-                Ok(resp)
+                Ok(error_response(
+                    "CONNECT must be to a socket address",
+                    http::StatusCode::BAD_REQUEST,
+                ))
             }
         } else {
-            let Some(host) = req.uri().host() else {
-                eprintln!("uri has no host: {:?}", req.uri());
-                let mut resp = Response::new(full("uri has no host"));
-                *resp.status_mut() = http::StatusCode::BAD_REQUEST;
-                return Ok(resp);
-            };
             let port = req.uri().port_u16().unwrap_or(80);
 
             let stream = TcpStream::connect((host, port)).await.unwrap();
@@ -143,6 +188,15 @@ fn full<T: Into<Bytes>>(chunk: T) -> BoxBody<Bytes, hyper::Error> {
     Full::new(chunk.into())
         .map_err(|never| match never {})
         .boxed()
+}
+
+fn error_response<T: Into<Bytes>>(
+    message: T,
+    status_code: http::StatusCode,
+) -> Response<BoxBody<Bytes, hyper::Error>> {
+    let mut resp = Response::new(full(message));
+    *resp.status_mut() = status_code;
+    resp
 }
 
 // Create a TCP connection to host:port, build a tunnel between the connection and
